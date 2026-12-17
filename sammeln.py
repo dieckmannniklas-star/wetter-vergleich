@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Sammelt Wetterprognosen und Messwerte und schreibt data/daten.json.
+
+python sammeln.py             Prognosen (einmal pro Tag und Anbieter) + Messwerte
+python sammeln.py messwerte   nur Messwerte
+Braucht nur die Python-Standardbibliothek (ab 3.9).
+"""
+import base64, csv, datetime as dt, io, json, os, sys, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ZH = ZoneInfo("Europe/Zurich")
+DATEI = Path(__file__).parent / "data" / "daten.json"
+TAGE_MAX = 7
+BEHALTEN = 400
+GEO = "https://data.geo.admin.ch/"
+LOKAL = "ch.meteoschweiz.ogd-local-forecasting"
+
+# Zürich: Koordinaten der Messstation, damit Prognose und Messung denselben Punkt meinen.
+# Greifensee hat keine eigene Station. Pfäffikon ZH liegt am nächsten, aber 97 m höher:
+# die gemessene Temperatur wird mit 0,65 Grad pro 100 m umgerechnet.
+ORTE = {
+    "zuerich": dict(name="Zürich", lat=47.3810, lon=8.5672, hoehe=556, station="SMA",
+                    station_name="Zürich/Fluntern", korrektur=0.0, punkt=("station", "SMA", "")),
+    "greifensee": dict(name="Greifensee", lat=47.3667, lon=8.6790, hoehe=440, station="PFA",
+                       station_name="Pfäffikon ZH", korrektur=0.6, punkt=("plz", "8606", "Greifensee")),
+}
+
+
+def hole(url, kopf=None, daten=None):
+    repo = os.environ.get("GITHUB_REPOSITORY", "lokal")
+    k = {"User-Agent": f"wetter-vergleich/1.0 https://github.com/{repo}", **(kopf or {})}
+    with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers=k), timeout=90) as r:
+        return r.read()
+
+
+def hole_json(url, kopf=None, daten=None):
+    return json.loads(hole(url, kopf, daten))
+
+
+def schluessel(name):
+    wert = os.environ.get(name, "").strip()
+    if not wert:
+        raise LookupError("Schlüssel fehlt")
+    return wert
+
+
+def zahl(x):
+    if isinstance(x, dict):
+        x = next((x[k] for k in ("value", "avg", "sum", "max", "min") if x.get(k) is not None), None)
+    return None if x in (None, "") else round(float(x), 1)
+
+
+def eintrag(tmax, tmin, mm, prob=None):
+    return [zahl(tmax), zahl(tmin), zahl(mm), zahl(prob)]
+
+
+# ---------- Anbieter: jede Funktion liefert {"JJJJ-MM-TT": [max, min, mm, wahrscheinlichkeit]} ----------
+_zwischen = {}
+
+
+def ms_werte():
+    """MeteoSchweiz: neuester Lauf, einmal laden, für alle Orte verwenden."""
+    if _zwischen:
+        return _zwischen
+    punkte = list(csv.DictReader(io.StringIO(
+        hole(f"{GEO}{LOKAL}/ogd-local-forecasting_meta_point.csv").decode("latin-1")), delimiter=";"))
+    ids = {}
+    for oid, o in ORTE.items():
+        art, wert, name = o["punkt"]
+        if art == "station":
+            t = [p for p in punkte if p["station_abbr"] == wert and p["point_type_id"] == "1"]
+        else:
+            t = [p for p in punkte if p["postal_code"].startswith(wert)]
+            t = [p for p in t if name.lower() in p["point_name"].lower()] or t
+        if t:
+            ids[(t[0]["point_id"], t[0]["point_type_id"])] = oid
+    heute = dt.datetime.now(dt.timezone.utc).date()
+    assets = {}
+    for tag in (heute, heute - dt.timedelta(days=1)):
+        try:
+            assets = hole_json(f"{GEO}api/stac/v1/collections/{LOKAL}/items/{tag:%Y%m%d}-ch")["assets"]
+        except urllib.error.HTTPError:
+            continue
+        if assets:
+            break
+    erg = {oid: {} for oid in ORTE}
+    for i, par in enumerate(("tre200px", "tre200pn", "rka150p0")):
+        namen = sorted(k for k in assets if k.endswith(f".{par}.csv"))
+        if not namen:
+            raise RuntimeError(f"Datei {par} nicht gefunden")
+        for z in csv.DictReader(io.StringIO(hole(assets[namen[-1]]["href"]).decode("latin-1")), delimiter=";"):
+            oid = ids.get((z["point_id"], z["point_type_id"]))
+            if oid:
+                d = z["Date"]
+                erg[oid].setdefault(f"{d[:4]}-{d[4:6]}-{d[6:8]}", [None] * 4)[i] = zahl(z[par])
+    _zwischen.update(erg)
+    return erg
+
+
+def meteoschweiz(oid, o):
+    return ms_werte()[oid]
+
+
+def srf(oid, o):
+    cred = base64.b64encode(f"{schluessel('SRF_KEY')}:{schluessel('SRF_SECRET')}".encode()).decode()
+    tok = hole_json("https://api.srgssr.ch/oauth/v1/accesstoken?grant_type=client_credentials",
+                    {"Authorization": f"Basic {cred}"}, b"")["access_token"]
+    k = {"Authorization": f"Bearer {tok}"}
+    basis = "https://api.srgssr.ch/srf-meteo/v2"
+    orte = hole_json(f"{basis}/geolocations?latitude={o['lat']}&longitude={o['lon']}", k)
+    f = hole_json(f"{basis}/forecastpoint/{urllib.parse.quote(orte[0]['id'], safe=',')}", k)
+    return {d["date_time"][:10]: eintrag(d["TX_C"], d["TN_C"], d["RRR_MM"], d.get("PROBPCP_PERCENT"))
+            for d in f["days"]}
+
+
+def meteoblue(oid, o):
+    d = hole_json("https://my.meteoblue.com/packages/basic-day?" + urllib.parse.urlencode(dict(
+        lat=o["lat"], lon=o["lon"], asl=o["hoehe"], tz="Europe/Zurich", format="json",
+        apikey=schluessel("METEOBLUE_KEY"))))["data_day"]
+    return {t[:10]: eintrag(*w) for t, *w in zip(d["time"], d["temperature_max"], d["temperature_min"],
+                                              d["precipitation"], d["precipitation_probability"])}
+
+
+def aus_schritten(schritte):
+    """(Beginn, Stunden, max, min, mm, prob) zu Tageswerten nach Schweizer Zeit; nur fast volle Tage."""
+    tage = {}
+    for t, h, hi, lo, mm, p in schritte:
+        tag = (t + dt.timedelta(hours=h / 2)).astimezone(ZH).date().isoformat()
+        e = tage.setdefault(tag, [0, [], [], 0.0, []])
+        e[0] += h; e[1].append(hi); e[2].append(lo); e[3] += mm
+        if p is not None:
+            e[4].append(p)
+    return {t: eintrag(max(e[1]), min(e[2]), e[3], max(e[4]) if e[4] else None)
+            for t, e in tage.items() if e[0] >= 20}
+
+
+def yr(oid, o):
+    reihe = hole_json("https://api.met.no/weatherapi/locationforecast/2.0/complete?"
+                      f"lat={o['lat']}&lon={o['lon']}&altitude={o['hoehe']}")["properties"]["timeseries"]
+    aus, bis = [], None
+    for e in reihe:
+        t = dt.datetime.fromisoformat(e["time"].replace("Z", "+00:00"))
+        if bis and t < bis:
+            continue
+        ist = e["data"]["instant"]["details"]["air_temperature"]
+        for h in (1, 6):
+            n = e["data"].get(f"next_{h}_hours")
+            if n:
+                x = n["details"]
+                aus.append((t, h, x.get("air_temperature_max", ist), x.get("air_temperature_min", ist),
+                            x.get("precipitation_amount", 0), x.get("probability_of_precipitation")))
+                bis = t + dt.timedelta(hours=h)
+                break
+    return aus_schritten(aus)
+
+
+def wettercom(oid, o):
+    f = hole_json(f"https://forecast.meteonomiqs.com/v4_0/forecast/{o['lat']}/{o['lon']}",
+                  {"x-api-key": schluessel("WETTERCOM_KEY"), "Accept-Language": "de"})
+    return {d["date"][:10]: eintrag((d["temperature"]).get("max"), (d["temperature"]).get("min"),
+                                    (d["prec"]).get("sum"), (d["prec"]).get("probability"))
+            for d in f["summary"]}
+
+
+def openweather(oid, o):
+    f = hole_json("https://api.openweathermap.org/data/2.5/forecast?" + urllib.parse.urlencode(dict(
+        lat=o["lat"], lon=o["lon"], units="metric", appid=schluessel("OPENWEATHER_KEY"))))
+    # Regenmenge gilt für die 3 Stunden vor dem Zeitstempel
+    return aus_schritten([(dt.datetime.fromtimestamp(x["dt"], dt.timezone.utc) - dt.timedelta(hours=3), 3,
+                           x["main"]["temp_max"], x["main"]["temp_min"],
+                           x.get("rain", {}).get("3h", 0) + x.get("snow", {}).get("3h", 0),
+                           x.get("pop", 0) * 100) for x in f["list"]])
+
+
+def weatherapi(oid, o):
+    f = hole_json("https://api.weatherapi.com/v1/forecast.json?" + urllib.parse.urlencode(dict(
+        key=schluessel("WEATHERAPI_KEY"), q=f"{o['lat']},{o['lon']}", days=3)))
+    return {d["date"]: eintrag(d["day"]["maxtemp_c"], d["day"]["mintemp_c"], d["day"]["totalprecip_mm"],
+                               max(d["day"].get("daily_chance_of_rain", 0), d["day"].get("daily_chance_of_snow", 0)))
+            for d in f["forecast"]["forecastday"]}
+
+
+def visualcrossing(oid, o):
+    f = hole_json("https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/"
+                  f"{o['lat']},{o['lon']}/next7days?unitGroup=metric&include=days&key={schluessel('VISUALCROSSING_KEY')}")
+    return {d["datetime"]: eintrag(d["tempmax"], d["tempmin"], d.get("precip") or 0, d.get("precipprob"))
+            for d in f["days"]}
+
+
+ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("srf", "SRF Meteo", srf),
+            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr), ("wettercom", "wetter.com", wettercom),
+            ("openweather", "OpenWeather", openweather), ("weatherapi", "WeatherAPI.com", weatherapi),
+            ("visualcrossing", "Visual Crossing", visualcrossing)]
+
+
+def messwerte(o):
+    s = o["station"].lower()
+    aus = {}
+    for z in csv.DictReader(io.StringIO(
+            hole(f"{GEO}ch.meteoschweiz.ogd-smn/{s}/ogd-smn_{s}_d_recent.csv").decode("cp1252")), delimiter=";"):
+        w = [zahl(z["tre200dx"]), zahl(z["tre200dn"]), zahl(z["rka150d0"])]
+        if None in w:
+            continue
+        tag = dt.datetime.strptime(z["reference_timestamp"][:10], "%d.%m.%Y").date().isoformat()
+        aus[tag] = [round(w[0] + o["korrektur"], 1), round(w[1] + o["korrektur"], 1), w[2]]
+    return aus
+
+
+def fehlertext(e):
+    # Nie die Adresse ausgeben: sie kann einen Schlüssel enthalten.
+    if isinstance(e, LookupError) and e.args and e.args[0] == "Schlüssel fehlt":
+        return "Schlüssel fehlt"
+    if isinstance(e, urllib.error.HTTPError):
+        return f"Antwort {e.code}"
+    return f"Fehler ({type(e).__name__})"
+
+
+def main():
+    nur_mess = "messwerte" in sys.argv[1:]
+    db = json.loads(DATEI.read_text("utf-8")) if DATEI.exists() else {}
+    if db.get("demo"):
+        db = {}
+    db["anbieter"] = [{"id": i, "name": n} for i, n, _ in ANBIETER]
+    orte, status = db.setdefault("orte", {}), db.setdefault("status", {})
+    heute = dt.datetime.now(ZH).date()
+    grenze = (heute - dt.timedelta(days=BEHALTEN)).isoformat()
+    ok = 0
+    for oid, o in ORTE.items():
+        e = orte.setdefault(oid, {"prognosen": {}, "messwerte": {}})
+        e.update(name=o["name"], station=o["station_name"], korrektur=o["korrektur"])
+        try:
+            e["messwerte"].update(messwerte(o)); ok += 1
+        except Exception as x:
+            print(f"Messwerte {o['name']}: {fehlertext(x)}")
+        if not nur_mess:
+            tag = e["prognosen"].setdefault(heute.isoformat(), {})
+            for pid, name, fn in ANBIETER:
+                if pid in tag:
+                    continue
+                try:
+                    roh = fn(oid, o)
+                    neu = {}
+                    for d, w in roh.items():
+                        v = (dt.date.fromisoformat(d) - heute).days
+                        if 0 <= v <= TAGE_MAX and None not in w[:3]:
+                            neu[str(v)] = w
+                    if not neu:
+                        raise ValueError("leer")
+                    tag[pid] = neu; ok += 1
+                    meldung = "ok"
+                except Exception as x:
+                    meldung = fehlertext(x)
+                status.setdefault(pid, {})[oid] = meldung
+                print(f"{name} {o['name']}: {meldung}")
+            if not tag:
+                del e["prognosen"][heute.isoformat()]
+        for teil in ("prognosen", "messwerte"):
+            e[teil] = {k: v for k, v in sorted(e[teil].items()) if k >= grenze}
+    if not ok:
+        sys.exit("Keine Quelle erreichbar, Daten bleiben unverändert.")
+    db["stand"] = dt.datetime.now(ZH).isoformat(timespec="minutes")
+    DATEI.parent.mkdir(exist_ok=True)
+    DATEI.write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+
+if __name__ == "__main__":
+    main()

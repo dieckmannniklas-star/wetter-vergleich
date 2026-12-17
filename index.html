@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wettervergleich</title>
+<meta name="claude:search" content="Dashboard, das Wetterprognosen von bis zu acht Anbietern für Zürich und Greifensee vergleicht: Temperaturspanne und Regen der nächsten Tage, Tagesrückblick gegen den Messwert und Rangliste der Genauigkeit. Gelber Kopfbereich, Diagramme mit hervorhebbarem Anbieter.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#dcdcdc,#343434);--band:light-dark(#ececec,#2a2a2a);--dot:light-dark(#8c8c8c,#8a8a8a);--sun:light-dark(#ffd21f,#e6b800);--hot:light-dark(#d92b12,#ff6a4d);--rain:light-dark(#1457d9,#6ea0ff);--rgb:light-dark(#1457d9,#4c86f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.w{max-width:1040px;margin:auto;padding:0 16px}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,8vw,52px)}h2{font-size:clamp(24px,5.5vw,34px)}
+p{margin:0;max-width:66ch}.m{color:var(--mut);font-size:14px}
+button,select{font:inherit;color:inherit;min-height:44px;border:1.5px solid currentColor;background:none;border-radius:0;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--rain);outline-offset:2px}
+section{padding:36px 0 8px}section>p{margin:8px 0 16px}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink);font-size:14px}svg .k{fill:var(--mut);font-size:13px}svg .b{font-weight:700}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--sun);color:#141414;padding:24px 0 22px}
+header .r{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}header button[aria-pressed=true]{background:#141414;color:#fff;border-color:#141414}
+.kz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}.kz b{display:block;font-size:clamp(26px,7.5vw,44px);line-height:1.1;font-stretch:112%;font-weight:800}.kz span{font-size:14px;line-height:1.3;display:block}
+#demo{background:#141414;color:#fff;padding:10px 0;font-size:14px}
+.pick{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1.5px solid var(--ink);padding:8px 0}.pick label{display:flex;align-items:center;gap:10px;font-size:14px}.pick select{flex:1;max-width:320px;font-weight:700;font-size:16px;border-color:var(--hot);background:var(--bg)}
+.pick i{width:14px;height:14px;border-radius:50%;background:var(--hot);flex:none}
+</style>
+<div id="demo" hidden><div class="w">Beispieldaten, frei erfunden. Echte Anbieter und Werte erscheinen nach dem ersten Lauf.</div></div>
+<header><div class="w"><div class="r" id="orte" role="group" aria-label="Ort"></div>
+<h1 id="titel">Wettervergleich</h1>
+<div class="kz" id="kz"></div></div></header>
+<div class="pick"><div class="w"><label><i></i>Hervorheben<select id="sel"></select></label></div></div>
+<main class="w">
+<section><h2>Temperatur: wie einig sind sie sich?</h2>
+<p class="m">Jeder Punkt ist ein Anbieter. Der Balken zeigt die Spanne, rechts steht sie in Grad.</p>
+<div class="sw" id="tsw" role="group" aria-label="Temperatur"><button data-v="0">Tageshoch</button><button data-v="1">Tagestief</button></div>
+<svg id="temp" role="img"></svg></section>
+<style>.sw{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.g{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:14px}.g th{font-weight:400;color:var(--mut);font-size:13px;padding:4px 0}.g th[scope=row]{text-align:left;color:var(--ink);font-size:14px;line-height:1.2;padding-right:4px;overflow-wrap:anywhere}.g td{text-align:center;height:40px;padding:0}.g td.x{color:var(--mut)}.g tr.s th[scope=row]{color:var(--hot);font-weight:700}.g tr.s td{font-weight:700}.g .sum td{font-weight:700;border-top:1.5px solid var(--ink)}
+.g small{display:block;font-size:12px;font-weight:400;line-height:1.1}</style>
+<section><h2>Regen: wer sagt wie viel an?</h2>
+<p class="m">Niederschlag in mm pro Tag. Darunter die Regenwahrscheinlichkeit, wo der Anbieter sie liefert.</p>
+<table class="g" id="regen"></table></section>
+<style>.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}.nav button{width:48px;padding:0;font-size:20px;flex:none}.nav strong{flex:1;text-align:center;font-size:17px}.ist{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0 0 12px}.ist b{font-size:28px;font-weight:800;font-stretch:112%;margin-right:6px}</style>
+<section id="rueck"><h2>Tagesrückblick: was kam wirklich?</h2>
+<p class="m" id="rtext"></p>
+<div class="nav"><button id="zur" aria-label="Tag zurück">←</button><strong id="rtag"></strong><button id="vor" aria-label="Tag vor">→</button></div>
+<div class="sw" id="vsw" role="group" aria-label="Vorlauf"><button data-v="1">1 Tag vorher</button><button data-v="3">3 Tage</button><button data-v="5">5 Tage</button></div>
+<div class="ist" id="ist"></div>
+<svg id="rsvg" role="img"></svg></section>
+<section><h2>Rangliste: wer liegt am nächsten?</h2>
+<p class="m" id="gtext"></p>
+<table class="g" id="rang"></table>
+<p class="m" style="margin-top:8px">Je kräftiger das Blau, desto ungenauer. «Wie beim Abruf» nimmt den letzten Messwert vor dem Abruf als Prognose. Wer schlechter ist, bringt wenig.</p></section>
+<section><h2>Regen: Treffer und Fehlalarme</h2>
+<p class="m">Prognose vom Vortag. Als Regentag zählt ein Tag ab 1 mm.</p>
+<table class="g" id="quote"></table></section>
+<section style="padding-bottom:40px"><h2>Daten und Methode</h2><div id="meth" class="m" style="margin-top:10px"></div></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const f1=v=>(Math.round(v*10)/10).toLocaleString('de-CH',{minimumFractionDigits:1,maximumFractionDigits:1}).replace('.',',').replace('-','−');
+const D=s=>new Date(s+'T12:00:00'),plus=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const wt=s=>D(s).toLocaleDateString('de-CH',{weekday:'short'}).replace('.','').slice(0,2),lang=s=>D(s).toLocaleDateString('de-CH',{weekday:'long',day:'numeric',month:'long'});
+let db,ort,sel,tm=0,vl=1,rt;
+const load=k=>{try{return localStorage.getItem('wv-'+k)}catch{return null}},save=(k,v)=>{try{localStorage.setItem('wv-'+k,v)}catch{}};
+const O=()=>db.orte[ort],ab=()=>Object.keys(O().prognosen).at(-1),P=()=>db.anbieter.filter(a=>Object.values(O().prognosen).some(t=>t[a.id]));
+const prog=(tag,v,p)=>O().prognosen[plus(tag,-v)]?.[p]?.[v];
+const mix=a=>`color-mix(in srgb,var(--rgb) ${Math.round(a*100)}%,var(--bg))`;
+const cell=(a,t)=>`<td style="background:${mix(a)};color:${a>.78?'#fff':'var(--ink)'}">${t}</td>`;
+const svgH=(s,h)=>{const w=Math.max(300,s.clientWidth);s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.style.height=h+'px';return w};
+const skala=(a,b)=>{const st=[1,2,5,10].find(s=>(b-a)/s<=6)||20,r=[];for(let t=Math.ceil(a/st)*st;t<=b;t+=st)r.push(t);return r};
+function kopf(){
+ const a=ab(),ps=P().map(p=>p.id),m=plus(a,1),w=ps.map(p=>O().prognosen[a][p]?.[1]).filter(Boolean);
+ if(!w.length){$('titel').textContent='Noch keine Prognosen für morgen';$('kz').innerHTML='';return}
+ const t=w.map(x=>x[0]),n=w.filter(x=>x[2]>=1).length,sp=Math.max(...t)-Math.min(...t);
+ $('titel').textContent=(n===0?'Morgen trocken, da sind sich alle einig':n===w.length?'Morgen Regen, da sind sich alle einig':`${n} von ${w.length} sagen für morgen Regen an`);
+ const r=w.map(x=>x[2]);
+ $('kz').innerHTML=[[`${Math.round(Math.min(...t))} bis ${Math.round(Math.max(...t))}°`,`Tageshoch am ${D(m).toLocaleDateString('de-CH',{weekday:'long'})}`],[f1(sp)+'°','liegen die Anbieter auseinander'],[Math.max(...r)<.5?'0 mm':`${Math.round(Math.min(...r))} bis ${Math.round(Math.max(...r))}`,Math.max(...r)<.5?'Regen':'mm Regen']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}
+function temp(){
+ const a=ab(),ps=P(),R=[];for(let v=0;v<=6;v++){const z=ps.map(p=>[p,O().prognosen[a][p.id]?.[v]?.[tm]]).filter(x=>x[1]!=null);if(z.length)R.push([v,z])}
+ const s=$('temp'),h=R.length*46+44,W=svgH(s,h),al=R.flatMap(r=>r[1].map(x=>x[1])),lo=Math.floor(Math.min(...al))-1,hi=Math.ceil(Math.max(...al))+1,L=48,Re=W-52,x=t=>L+(t-lo)/(hi-lo)*(Re-L);
+ let o=skala(lo,hi).map(t=>`<line x1="${x(t)}" x2="${x(t)}" y1="6" y2="${h-24}" stroke="var(--line)"/><text class="k" x="${x(t)}" y="${h-6}" text-anchor="middle">${t}°</text>`).join('');
+ R.forEach(([v,z],i)=>{const y=34+i*46,t=z.map(q=>q[1]),mi=Math.min(...t),ma=Math.max(...t),me=z.find(q=>q[0].id===sel);
+  o+=`<text x="0" y="${y+5}" class="b">${v?wt(plus(a,v)):'Heute'}</text><rect x="${x(mi)-8}" y="${y-8}" width="${x(ma)-x(mi)+16}" height="16" rx="8" fill="var(--band)"/>`;
+  z.forEach(q=>{if(q!==me)o+=`<circle cx="${x(q[1])}" cy="${y}" r="4.5" fill="var(--dot)"><title>${esc(q[0].name)}: ${f1(q[1])}°</title></circle>`});
+  if(me)o+=`<circle cx="${x(me[1])}" cy="${y}" r="7.5" fill="var(--hot)" stroke="var(--bg)" stroke-width="2"/><text class="b" x="${x(me[1])}" y="${y-13}" text-anchor="middle" style="font-size:13px">${f1(me[1])}°</text>`;
+  o+=`<text x="${W}" y="${y+5}" text-anchor="end">${f1(ma-mi)}°</text>`});
+ s.innerHTML=`<title>Temperaturspanne der Anbieter pro Tag</title>`+o}
+function regen(){
+ const a=ab(),ps=P(),V=[0,1,2,3,4,5];
+ let h='<thead><tr><th style="width:27%"></th>'+V.map(v=>`<th scope="col">${v?wt(plus(a,v)):'Heute'}</th>`).join('')+'</tr></thead><tbody>';
+ ps.forEach(p=>{h+=`<tr class="${p.id===sel?'s':''}"><th scope="row">${esc(p.name)}</th>`+V.map(v=>{const w=O().prognosen[a][p.id]?.[v];return w?cell(w[2]<.1?0:Math.min(.95,.12+w[2]/16),(w[2]<.1?'0':f1(w[2]))+(w[3]!=null?`<small>${Math.round(w[3])} %</small>`:'')):'<td class="x">–</td>'}).join('')+'</tr>'});
+ h+='<tr class="sum"><th scope="row">Regen ab 1 mm</th>'+V.map(v=>{const z=ps.map(p=>O().prognosen[a][p.id]?.[v]).filter(Boolean);return z.length?`<td>${z.filter(w=>w[2]>=1).length}/${z.length}</td>`:'<td>–</td>'}).join('')+'</tr>';
+ $('regen').innerHTML=h+'</tbody>'}
+const tage=()=>Object.keys(O().messwerte).filter(t=>[1,3,5].some(v=>O().prognosen[plus(t,-v)])).sort();
+function rueck(){
+ const T=tage();$('rueck').querySelectorAll('.nav,.sw,.ist,svg').forEach(e=>e.style.display=T.length?'':'none');
+ if(!T.length){$('rtext').textContent='Der erste Rückblick erscheint, sobald zu einer gesammelten Prognose der Messwert vorliegt, also nach ein bis zwei Tagen.';return}
+ if(!T.includes(rt))rt=T.at(-1);const i=T.indexOf(rt),m=O().messwerte[rt];
+ $('rtext').textContent='Abweichung des Tageshochs vom Messwert. Links war die Prognose zu kalt, rechts zu warm.';
+ $('rtag').textContent=lang(rt);$('zur').disabled=i===0;$('vor').disabled=i===T.length-1;$('zur').style.opacity=i?1:.3;$('vor').style.opacity=i<T.length-1?1:.3;
+ $('ist').innerHTML=`<span><b>${f1(m[0])}°</b>Hoch</span><span><b>${f1(m[1])}°</b>Tief</span><span><b>${f1(m[2])}</b>mm Regen</span>`;
+ const z=P().map(p=>[p,prog(rt,vl,p.id)]).filter(q=>q[1]).sort((a,b)=>Math.abs(a[1][0]-m[0])-Math.abs(b[1][0]-m[0]));
+ const s=$('rsvg');if(!z.length){svgH(s,40);s.innerHTML='<text x="0" y="24">Für diesen Vorlauf liegt keine Prognose vor.</text>';return}
+ const h=z.length*40+30,W=svgH(s,h),mx=Math.max(2,...z.map(q=>Math.abs(q[1][0]-m[0]))),L=118,R=W-86,c=(L+R)/2,k=((R-L)/2-34)/mx,reg=m[2]>=1;
+ let o=`<text class="k" x="${c}" y="14" text-anchor="middle">Messwert</text><text class="k" x="${W}" y="14" text-anchor="end">Regen mm</text>`;
+ z.forEach(([p,w],j)=>{const y=44+j*40,d=w[0]-m[0],S=p.id===sel,e=c+d*k,ok=(w[2]>=1)===reg;
+  o+=`<text x="0" y="${y+5}" class="${S?'b':''}" ${S?'style="fill:var(--hot)"':''}>${esc(p.name)}</text><rect x="${Math.min(c,e)}" y="${y-9}" width="${Math.max(1,Math.abs(d*k))}" height="18" fill="${S?'var(--hot)':'var(--dot)'}"/><text x="${e+(d<0?-5:5)}" y="${y+5}" text-anchor="${d<0?'end':'start'}" style="font-size:13px">${d>0?'+':''}${f1(d)}</text><text x="${W}" y="${y+5}" text-anchor="end">${f1(w[2])} <tspan class="b" style="fill:${ok?'var(--rain)':'var(--hot)'}">${ok?'✓':'✗'}</tspan></text>`});
+ s.innerHTML='<title>Abweichung je Anbieter</title>'+o+`<line x1="${c}" x2="${c}" y1="20" y2="${h-4}" stroke="var(--ink)" stroke-width="2"/>`}
+function rang(){
+ const V=[1,3,5,7],M=O().messwerte,T=Object.keys(M),mae=g=>V.map(v=>{let s=0,n=0;T.forEach(t=>{const w=g(t,v);if(w){s+=(Math.abs(w[0]-M[t][0])+Math.abs(w[1]-M[t][1]))/2;n++}});return n?[s/n,n]:null});
+ const z=P().map(p=>({p,r:mae((t,v)=>prog(t,v,p.id))})).sort((a,b)=>(a.r[0]?.[0]??99)-(b.r[0]?.[0]??99));
+ const N=Math.max(0,...z.flatMap(q=>q.r.map(x=>x?x[1]:0))),B=mae((t,v)=>O().prognosen[plus(t,-v)]&&M[plus(t,-v-1)]);
+ $('gtext').textContent=N?`Mittlerer Fehler von Tageshoch und Tagestief in Grad, aus bis zu ${N} Tagen.${N<30?' Unter 30 Tagen ist die Reihenfolge noch Zufall.':''}`:'Die Rangliste füllt sich, sobald Messwerte zu den Prognosen vorliegen.';
+ const row=(n,r,c)=>`<tr class="${c}"><th scope="row">${n}</th>`+r.map(x=>x?cell(Math.min(.95,Math.max(.05,(x[0]-.5)/4)),f1(x[0])):'<td class="x">–</td>').join('')+'</tr>';
+ $('rang').innerHTML='<thead><tr><th style="width:34%"></th>'+V.map(v=>`<th scope="col">${v} ${v>1?'Tage':'Tag'}</th>`).join('')+'</tr></thead><tbody>'+z.map(q=>row(esc(q.p.name),q.r,q.p.id===sel?'s':'')).join('')+row('Wie beim Abruf',B,'')+'</tbody>';
+ const pc=(a,b)=>b?Math.round(a/b*100)+' %':'–';
+ const Q=P().map(p=>{let a=0,b=0,c=0,d=0;T.forEach(t=>{const w=prog(t,1,p.id);if(!w)return;const f=w[2]>=1,i=M[t][2]>=1;f&&i?a++:f?b++:i?c++:d++});return{p,a,b,c,d,n:a+b+c+d}}).sort((x,y)=>(y.n?(y.a+y.d)/y.n:0)-(x.n?(x.a+x.d)/x.n:0));
+ $('quote').innerHTML='<thead><tr><th style="width:34%"></th><th scope="col">Tage richtig</th><th scope="col">Regen verpasst</th><th scope="col">Fehl&shy;alarme</th></tr></thead><tbody>'+Q.map(q=>`<tr class="${q.p.id===sel?'s':''}"><th scope="row">${esc(q.p.name)}</th><td>${pc(q.a+q.d,q.n)}</td><td>${q.n?q.c+' von '+(q.a+q.c):'–'}</td><td>${q.n?q.b+' von '+(q.a+q.b):'–'}</td></tr>`).join('')+'</tbody>'}
+function meth(){
+ const o=O(),fe=db.anbieter.filter(a=>(db.status[a.id]||{})[ort]&&db.status[a.id][ort]!=='ok').map(a=>`${esc(a.name)} (${esc(db.status[a.id][ort])})`);
+ $('meth').innerHTML=`<p>Messwerte: MeteoSchweiz, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':'<p>Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), wetter.com, OpenWeather, WeatherAPI.com, Visual Crossing.</p>'}`}
+function alles(){
+ $('orte').innerHTML=Object.entries(db.orte).map(([k,o])=>`<button data-o="${esc(k)}" aria-pressed="${k===ort}">${esc(o.name)}</button>`).join('');
+ meth();if(!ab()){$('titel').textContent='Noch keine Prognosen gesammelt';return}
+ if(!P().some(p=>p.id===sel))sel=P()[0].id;
+ $('sel').innerHTML=P().map(p=>`<option value="${esc(p.id)}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
+ document.querySelectorAll('#tsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===tm));
+ document.querySelectorAll('#vsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===vl));
+ kopf();temp();regen();rueck();rang()}
+$('orte').onclick=e=>{const b=e.target.closest('button');if(b){ort=b.dataset.o;save('ort',ort);alles();document.querySelector(`[data-o="${ort}"]`).focus()}};
+$('sel').onchange=e=>{sel=e.target.value;save('sel',sel);alles()};
+$('tsw').onclick=e=>{const b=e.target.closest('button');if(b){tm=+b.dataset.v;alles()}};
+$('vsw').onclick=e=>{const b=e.target.closest('button');if(b){vl=+b.dataset.v;alles()}};
+$('zur').onclick=()=>{const T=tage();rt=T[T.indexOf(rt)-1]||rt;rueck()};$('vor').onclick=()=>{const T=tage();rt=T[T.indexOf(rt)+1]||rt;rueck()};
+fetch('data/daten.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{db=j;db.status=db.status||{};ort=load('ort');if(!db.orte[ort])ort=Object.keys(db.orte)[0];sel=load('sel');$('demo').hidden=!db.demo;alles();let bw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==bw){bw=innerWidth;alles()}})}).catch(()=>{$('titel').textContent='Die Wetterdaten konnten nicht geladen werden. Bitte neu laden.'});
+}
+</script></body></html>
