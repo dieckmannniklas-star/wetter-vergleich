@@ -12,7 +12,7 @@ Sammelt täglich die Prognosen mehrerer Anbieter, vergleicht sie mit Messwerten 
 3. **Actions → Wetter sammeln → Run workflow** für den ersten Lauf. Er ersetzt die Beispieldaten.
 4. Schlüssel nach und nach unter **Settings → Secrets and variables → Actions** eintragen, nie in eine Datei.
 
-MeteoSchweiz, DWD (über Bright Sky) und Yr laufen ohne Schlüssel. Fehlt ein Schlüssel, wird der Anbieter übersprungen. Ein Schlüssel gilt für alle Orte.
+MeteoSchweiz, DWD (über Bright Sky), Yr und Open-Meteo (nur nicht kommerziell) laufen ohne Schlüssel. Fehlt ein Schlüssel, wird der Anbieter übersprungen. Ein Schlüssel gilt für alle Orte.
 
 | Anbieter | Anmeldung | Secret | Orte |
 |---|---|---|---|
@@ -35,4 +35,4 @@ MeteoSchweiz gibt es nur für die Schweiz, DWD nur für Münster.
 - **Tagesgrenze:** Messwerte gelten ungefähr von 0 bis 24 Uhr UTC, Prognosen nach mitteleuropäischer Zeit. Das verschiebt den Tag um 1 bis 2 Stunden.
 - **OpenWeather, Yr und DWD** liefern keine Tageswerte. Sie werden aus 1-, 3- und 6-Stunden-Schritten berechnet. Beim DWD sind es Stundenwerte, Tageshoch und -tief fallen dadurch etwas flacher aus.
 
-Quellen: MeteoSchweiz, Deutscher Wetterdienst (Prognose über Bright Sky), SRF Meteo, meteoblue, MET Norway (Yr), OpenWeather, WeatherAPI.com, Visual Crossing.
+Quellen: MeteoSchweiz, Deutscher Wetterdienst (Prognose über Bright Sky), SRF Meteo, meteoblue, MET Norway (Yr), Open-Meteo.com (CC BY 4.0), OpenWeather, WeatherAPI.com, Visual Crossing.

@@ -212,11 +212,22 @@ def dwd(oid, o):
                           for x in reihe if x.get("temperature") is not None])
 
 
+def openmeteo(oid, o):
+    """Open-Meteo, ohne Schlüssel (nicht kommerziell). Wählt selbst das beste Modell für den Ort."""
+    d = hole_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(dict(
+        latitude=o["lat"], longitude=o["lon"], elevation=o["hoehe"], timezone="Europe/Zurich",
+        forecast_days=TAGE_MAX + 1,
+        daily="temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max")))["daily"]
+    return {t: eintrag(*w) for t, *w in zip(d["time"], d["temperature_2m_max"], d["temperature_2m_min"],
+                                         d["precipitation_sum"], d["precipitation_probability_max"])}
+
+
 ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("dwd", "DWD", dwd), ("srf", "SRF Meteo", srf),
-            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr),
+            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr), ("openmeteo", "Open-Meteo", openmeteo),
             ("openweather", "OpenWeather", openweather), ("weatherapi", "WeatherAPI.com", weatherapi),
             ("visualcrossing", "Visual Crossing", visualcrossing)]
-QUELLE = {"yr": "MET Norway (Yr)", "dwd": "Deutscher Wetterdienst (Prognose über Bright Sky)"}
+QUELLE = {"yr": "MET Norway (Yr)", "dwd": "Deutscher Wetterdienst (Prognose über Bright Sky)",
+          "openmeteo": "Open-Meteo.com (CC BY 4.0)"}
 
 
 def messwerte(o):
