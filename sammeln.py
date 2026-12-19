@@ -23,7 +23,9 @@ ORTE = {
     "zuerich": dict(name="Zürich", lat=47.3810, lon=8.5672, hoehe=556, station="SMA",
                     station_name="Zürich/Fluntern", korrektur=0.0, punkt=("station", "SMA", "")),
     "greifensee": dict(name="Greifensee", lat=47.3667, lon=8.6790, hoehe=440, station="PFA",
-                       station_name="Pfäffikon ZH", korrektur=0.6, punkt=("plz", "8606", "Greifensee")),
+                       station_name="Pfäffikon ZH", korrektur=0.6, punkt=("plz", "8606", "Greifensee"),
+                       # SRF Freemium erlaubt pro App nur einen Ort, und der ist mit Zürich belegt.
+                       ohne=("srf",)),
 }
 
 
@@ -236,6 +238,9 @@ def main():
         if not nur_mess:
             tag = e["prognosen"].setdefault(heute.isoformat(), {})
             for pid, name, fn in ANBIETER:
+                if pid in o.get("ohne", ()):
+                    status.get(pid, {}).pop(oid, None)
+                    continue
                 if pid in tag:
                     continue
                 try:

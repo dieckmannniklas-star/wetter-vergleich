@@ -13,7 +13,7 @@ MeteoSchweiz und Yr laufen ohne Schlüssel. Fehlt ein Schlüssel, wird der Anbie
 
 | Anbieter | Anmeldung | Secret |
 |---|---|---|
-| SRF Meteo | developer.srgssr.ch, Produkt «Freemium» | `SRF_KEY`, `SRF_SECRET` |
+| SRF Meteo | developer.srgssr.ch, Produkt «Freemium» (nur ein Ort pro App, darum nur Zürich) | `SRF_KEY`, `SRF_SECRET` |
 | meteoblue | meteoblue.com, Free Weather API (1 Jahr, nicht kommerziell) | `METEOBLUE_KEY` |
 | wetter.com | wetter.com/api (Meteonomiqs) | `WETTERCOM_KEY` |
 | OpenWeather | openweathermap.org | `OPENWEATHER_KEY` |
