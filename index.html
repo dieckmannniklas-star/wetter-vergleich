@@ -58,6 +58,10 @@ header .r{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}header .r:empty
 <section><h2>Regen: Treffer und Fehlalarme</h2>
 <p class="m">Prognose vom Vortag. Als Regentag zählt ein Tag ab 1 mm.</p>
 <table class="g" id="quote"></table></section>
+<style>.med{display:grid;gap:14px;margin-top:12px}.med div{border-top:1.5px solid var(--line);padding-top:10px}.med b{font-size:17px}.med p{font-size:14px;color:var(--mut);margin:2px 0 6px}.med button{min-height:36px;font-size:14px;margin:0 6px 6px 0}</style>
+<section id="medien" hidden><h2>Und die Medien?</h2>
+<p class="m">Woher Tagesschau, ZDF, Bild und Westfälische Nachrichten ihr Wetter haben, und welches Modell hier am nächsten dran ist. Keiner der vier nennt auf seiner Wetterseite ein Modell, die Angaben stammen aus anderen Quellen. Ein Klick hebt das Modell hervor.</p>
+<div class="med" id="mliste"></div></section>
 <section style="padding-bottom:40px"><h2>Daten und Methode</h2><div id="meth" class="m" style="margin-top:10px"></div></section>
 </main>
 <script>
@@ -126,6 +130,15 @@ function meth(){
  const o=O(),mq=o.messquelle||'MeteoSchweiz',fe=db.anbieter.filter(a=>(db.status[a.id]||{})[ort]&&db.status[a.id][ort]!=='ok').map(a=>`${esc(a.name)} (${esc(db.status[a.id][ort])})`);
  const qu=[...new Set(P().map(p=>p.quelle||p.name))];if(!qu.some(q=>q.startsWith(mq)))qu.unshift(mq);
  $('meth').innerHTML=`<p>Messwerte: ${esc(mq)}, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}${o.hinweis?' '+esc(o.hinweis):''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':`<p>Quellen: ${qu.map(esc).join(', ')}.</p>`}`}
+const MEDIEN=[
+ ['Tagesschau (ARD)','Das Wetter macht das ARD-Wetterkompetenzzentrum beim Hessischen Rundfunk. Grundlage sind laut Wikipedia hauptsächlich Daten des Deutschen Wetterdienstes. Am nächsten dran sind darum die DWD-Prognose und das DWD-Modell ICON.',['dwd','om_icon']],
+ ['ZDF','Eigene ZDF-Meteorologen werten mehrere Modelle aus und machen daraus ihre Vorhersage. Ein bestimmtes Modell nennt das ZDF nicht.',[]],
+ ['Bild','Die Ortsvorhersagen kommen von wetterdaten.bild.de. Geliefert hat sie laut Stiftung Warentest (2014) der Wetterdienst WetterKontor, darauf deutet auch der Dateiname «wk-bild-wetter» hin. Welche Modelle WetterKontor nutzt, ist nicht angegeben.',[]],
+ ['Westfälische Nachrichten','Auf wn.de gibt es keine eigene Wetterseite. Wer das Wetter für die gedruckte Zeitung liefert, ist nicht angegeben.',[]]];
+function medien(){
+ const an=seite==='muenster';$('medien').hidden=!an;if(!an)return;const ids=P().map(p=>p.id);
+ $('mliste').innerHTML=MEDIEN.map(([n,t,m])=>{const b=m.filter(i=>ids.includes(i));return `<div><b>${esc(n)}</b><p>${esc(t)}</p>${b.length?b.map(i=>`<button data-h="${esc(i)}" aria-pressed="${i===sel}">${esc(db.anbieter.find(a=>a.id===i).name)}</button>`).join(''):'<p>Kein passendes Modell im Vergleich.</p>'}</div>`}).join('')}
+$('mliste').onclick=e=>{const b=e.target.closest('button');if(b){sel=b.dataset.h;save('sel',sel);alles()}};
 const SE=()=>db.seiten||{schweiz:'Zürich und Greifensee'},seiteVon=k=>db.orte[k].seite||'schweiz',OS=()=>Object.keys(db.orte).filter(k=>seiteVon(k)===seite);
 function waehleSeite(){
  const h=decodeURIComponent(location.hash.slice(1));seite=SE()[h]&&Object.keys(db.orte).some(k=>seiteVon(k)===h)?h:Object.keys(SE())[0];
@@ -139,7 +152,7 @@ function alles(){
  $('sel').innerHTML=P().map(p=>`<option value="${esc(p.id)}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
  document.querySelectorAll('#tsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===tm));
  document.querySelectorAll('#vsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===vl));
- kopf();temp();regen();rueck();rang()}
+ kopf();temp();regen();rueck();rang();medien()}
 $('orte').onclick=e=>{const b=e.target.closest('button');if(b){ort=b.dataset.o;save('ort-'+seite,ort);alles();document.querySelector(`[data-o="${ort}"]`).focus()}};
 $('sel').onchange=e=>{sel=e.target.value;save('sel',sel);alles()};
 $('tsw').onclick=e=>{const b=e.target.closest('button');if(b){tm=+b.dataset.v;alles()}};

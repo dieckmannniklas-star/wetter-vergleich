@@ -24,6 +24,24 @@ MeteoSchweiz, DWD (über Bright Sky), Yr und Open-Meteo (nur nicht kommerziell) 
 
 MeteoSchweiz gibt es nur für die Schweiz, DWD nur für Münster.
 
+### Einzelne Wettermodelle (Open-Meteo)
+
+Über Open-Meteo kommen die Rohmodelle der Wetterdienste dazu, jedes als eigener Anbieter. Alle stecken in einer Abfrage pro Ort.
+
+| Modell | Wetterdienst | Orte |
+|---|---|---|
+| ICON | Deutscher Wetterdienst | alle |
+| ICON-CH | MeteoSchweiz | nur Schweiz |
+| ECMWF IFS | Europäisches Zentrum für mittelfristige Wettervorhersage | alle |
+| GFS | NOAA (USA) | alle |
+| UKMO | Met Office (Grossbritannien) | alle |
+| ARPEGE/AROME | Météo-France, nur rund 4 Tage | alle |
+| Harmonie | KNMI (Niederlande) | nur Münster |
+
+### Medien
+
+Die Münster-Seite zeigt, woher Tagesschau, ZDF, Bild und Westfälische Nachrichten ihr Wetter beziehen. Nur für die Tagesschau ist eine Grundlage belegt (ARD-Wetterkompetenzzentrum beim hr, hauptsächlich DWD-Daten). Die Texte stehen in `index.html` unter `MEDIEN`.
+
 ## So wird gemessen
 
 - **Abruf:** einmal täglich am frühen Morgen, für alle Anbieter im selben Lauf.

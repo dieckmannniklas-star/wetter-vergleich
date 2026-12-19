@@ -26,20 +26,21 @@ SEITEN = {"schweiz": "Zürich und Greifensee", "muenster": "Münster"}
 # die gemessene Temperatur wird mit 0,65 Grad pro 100 m umgerechnet.
 # Münster: die einzige aktive DWD-Klimastation in der Nähe ist der Flughafen Münster/Osnabrück
 # in Greven, rund 20 km nördlich und etwa gleich hoch. Prognosen gelten für die Stadtmitte.
-# ohne: Anbieter, die für diesen Ort nicht abgefragt werden.
+# ohne: Anbieter, die für diesen Ort nicht abgefragt werden. ICON-CH rechnet nur für den Alpenraum,
+# Harmonie (KNMI) nur für die Niederlande und ihre Nachbargebiete.
 ORTE = {
     "zuerich": dict(name="Zürich", seite="schweiz", lat=47.3810, lon=8.5672, hoehe=556, station="SMA",
                     station_name="Zürich/Fluntern", messquelle="MeteoSchweiz", korrektur=0.0,
-                    punkt=("station", "SMA", ""), ohne=("dwd",)),
+                    punkt=("station", "SMA", ""), ohne=("dwd", "om_knmi")),
     "greifensee": dict(name="Greifensee", seite="schweiz", lat=47.3667, lon=8.6790, hoehe=440, station="PFA",
                        station_name="Pfäffikon ZH", messquelle="MeteoSchweiz", korrektur=0.6,
                        punkt=("plz", "8606", "Greifensee"),
                        # SRF Freemium erlaubt pro App nur einen Ort, und der ist mit Zürich belegt.
-                       ohne=("srf", "dwd")),
+                       ohne=("srf", "dwd", "om_knmi")),
     "muenster": dict(name="Münster", seite="muenster", lat=51.9607, lon=7.6261, hoehe=60, station="01766",
                      station_name="Münster/Osnabrück (Flughafen Greven)", messquelle="Deutscher Wetterdienst", korrektur=0.0,
                      hinweis="Die Station liegt rund 20 km nördlich der Stadt. Schauer können dort anders ausfallen.",
-                     ohne=("meteoschweiz", "srf")),
+                     ohne=("meteoschweiz", "srf", "om_iconch")),
 }
 
 
@@ -212,22 +213,43 @@ def dwd(oid, o):
                           for x in reihe if x.get("temperature") is not None])
 
 
-def openmeteo(oid, o):
-    """Open-Meteo, ohne Schlüssel (nicht kommerziell). Wählt selbst das beste Modell für den Ort."""
-    d = hole_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(dict(
-        latitude=o["lat"], longitude=o["lon"], elevation=o["hoehe"], timezone="Europe/Zurich",
-        forecast_days=TAGE_MAX + 1,
-        daily="temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max")))["daily"]
-    return {t: eintrag(*w) for t, *w in zip(d["time"], d["temperature_2m_max"], d["temperature_2m_min"],
-                                         d["precipitation_sum"], d["precipitation_probability_max"])}
+# Einzelne Wettermodelle über Open-Meteo, ohne Schlüssel (nicht kommerziell): (id, Open-Meteo-Name, Anzeige).
+# Die "seamless"-Varianten nehmen nahe Tage aus dem feinen Regionalmodell desselben Wetterdienstes.
+OM_MODELLE = [("om_icon", "icon_seamless", "ICON (DWD)"),
+              ("om_iconch", "meteoswiss_icon_seamless", "ICON-CH (MeteoSchweiz)"),
+              ("om_ecmwf", "ecmwf_ifs025", "ECMWF IFS"),
+              ("om_gfs", "gfs_seamless", "GFS (NOAA, USA)"),
+              ("om_ukmo", "ukmo_seamless", "UKMO (Met Office)"),
+              ("om_meteofrance", "meteofrance_seamless", "ARPEGE/AROME (Météo-France)"),
+              ("om_knmi", "knmi_seamless", "Harmonie (KNMI)")]
+_om = {}
+
+
+def om_werte(oid, o):
+    """Alle Modelle in einer Abfrage pro Ort; Ergebnis je Modell zwischengespeichert."""
+    if oid not in _om:
+        felder = ("temperature_2m_max", "temperature_2m_min", "precipitation_sum", "precipitation_probability_max")
+        d = hole_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(dict(
+            latitude=o["lat"], longitude=o["lon"], elevation=o["hoehe"], timezone="Europe/Zurich",
+            forecast_days=TAGE_MAX + 1, models=",".join(m for _, m, _ in OM_MODELLE),
+            daily=",".join(felder))))["daily"]
+        _om[oid] = {m: {t: eintrag(*(d.get(f"{f}_{m}", [None] * len(d["time"]))[i] for f in felder))
+                        for i, t in enumerate(d["time"])}
+                    for _, m, _ in OM_MODELLE}
+    return _om[oid]
+
+
+def om_anbieter(modell):
+    return lambda oid, o: om_werte(oid, o)[modell]
 
 
 ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("dwd", "DWD", dwd), ("srf", "SRF Meteo", srf),
-            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr), ("openmeteo", "Open-Meteo", openmeteo),
+            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr),
             ("openweather", "OpenWeather", openweather), ("weatherapi", "WeatherAPI.com", weatherapi),
-            ("visualcrossing", "Visual Crossing", visualcrossing)]
+            ("visualcrossing", "Visual Crossing", visualcrossing)] + \
+           [(i, name, om_anbieter(m)) for i, m, name in OM_MODELLE]
 QUELLE = {"yr": "MET Norway (Yr)", "dwd": "Deutscher Wetterdienst (Prognose über Bright Sky)",
-          "openmeteo": "Open-Meteo.com (CC BY 4.0)"}
+          **{i: "Open-Meteo.com (CC BY 4.0)" for i, _, _ in OM_MODELLE}}
 
 
 def messwerte(o):
