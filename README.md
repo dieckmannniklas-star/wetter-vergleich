@@ -1,6 +1,6 @@
 # Wettervergleich Zürich und Greifensee
 
-Sammelt täglich die Prognosen von acht Anbietern, vergleicht sie mit Messwerten von MeteoSchweiz und zeigt alles in `index.html`.
+Sammelt täglich die Prognosen von sieben Anbietern, vergleicht sie mit Messwerten von MeteoSchweiz und zeigt alles in `index.html`.
 
 ## Einrichten
 
@@ -15,7 +15,6 @@ MeteoSchweiz und Yr laufen ohne Schlüssel. Fehlt ein Schlüssel, wird der Anbie
 |---|---|---|
 | SRF Meteo | developer.srgssr.ch, Produkt «Freemium» (nur ein Ort pro App, darum nur Zürich) | `SRF_KEY`, `SRF_SECRET` |
 | meteoblue | meteoblue.com, Free Weather API (1 Jahr, nicht kommerziell) | `METEOBLUE_KEY` |
-| wetter.com | wetter.com/api (Meteonomiqs) | `WETTERCOM_KEY` |
 | OpenWeather | openweathermap.org | `OPENWEATHER_KEY` |
 | WeatherAPI.com | weatherapi.com | `WEATHERAPI_KEY` |
 | Visual Crossing | visualcrossing.com | `VISUALCROSSING_KEY` |
@@ -30,4 +29,4 @@ MeteoSchweiz und Yr laufen ohne Schlüssel. Fehlt ein Schlüssel, wird der Anbie
 - **Tagesgrenze:** Messwerte gelten von 0 bis 24 Uhr UTC, Prognosen nach Schweizer Zeit. Das verschiebt den Tag um 1 bis 2 Stunden.
 - **OpenWeather und Yr** liefern keine Tageswerte. Sie werden aus 1-, 3- und 6-Stunden-Schritten berechnet.
 
-Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), wetter.com, OpenWeather, WeatherAPI.com, Visual Crossing.
+Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), OpenWeather, WeatherAPI.com, Visual Crossing.

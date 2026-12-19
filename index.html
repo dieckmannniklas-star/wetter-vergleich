@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wettervergleich</title>
-<meta name="claude:search" content="Dashboard, das Wetterprognosen von bis zu acht Anbietern für Zürich und Greifensee vergleicht: Temperaturspanne und Regen der nächsten Tage, Tagesrückblick gegen den Messwert und Rangliste der Genauigkeit. Gelber Kopfbereich, Diagramme mit hervorhebbarem Anbieter.">
+<meta name="claude:search" content="Dashboard, das Wetterprognosen von bis zu sieben Anbietern für Zürich und Greifensee vergleicht: Temperaturspanne und Regen der nächsten Tage, Tagesrückblick gegen den Messwert und Rangliste der Genauigkeit. Gelber Kopfbereich, Diagramme mit hervorhebbarem Anbieter.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#dcdcdc,#343434);--band:light-dark(#ececec,#2a2a2a);--dot:light-dark(#8c8c8c,#8a8a8a);--sun:light-dark(#ffd21f,#e6b800);--hot:light-dark(#d92b12,#ff6a4d);--rain:light-dark(#1457d9,#6ea0ff);--rgb:light-dark(#1457d9,#4c86f5)}
@@ -123,7 +123,7 @@ function rang(){
  $('quote').innerHTML='<thead><tr><th style="width:34%"></th><th scope="col">Tage richtig</th><th scope="col">Regen verpasst</th><th scope="col">Fehl&shy;alarme</th></tr></thead><tbody>'+Q.map(q=>`<tr class="${q.p.id===sel?'s':''}"><th scope="row">${esc(q.p.name)}</th><td>${pc(q.a+q.d,q.n)}</td><td>${q.n?q.c+' von '+(q.a+q.c):'–'}</td><td>${q.n?q.b+' von '+(q.a+q.b):'–'}</td></tr>`).join('')+'</tbody>'}
 function meth(){
  const o=O(),fe=db.anbieter.filter(a=>(db.status[a.id]||{})[ort]&&db.status[a.id][ort]!=='ok').map(a=>`${esc(a.name)} (${esc(db.status[a.id][ort])})`);
- $('meth').innerHTML=`<p>Messwerte: MeteoSchweiz, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':'<p>Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), wetter.com, OpenWeather, WeatherAPI.com, Visual Crossing.</p>'}`}
+ $('meth').innerHTML=`<p>Messwerte: MeteoSchweiz, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':'<p>Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), OpenWeather, WeatherAPI.com, Visual Crossing.</p>'}`}
 function alles(){
  $('orte').innerHTML=Object.entries(db.orte).map(([k,o])=>`<button data-o="${esc(k)}" aria-pressed="${k===ort}">${esc(o.name)}</button>`).join('');
  meth();if(!ab()){$('titel').textContent='Noch keine Prognosen gesammelt';return}

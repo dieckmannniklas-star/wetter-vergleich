@@ -20,7 +20,6 @@ jobs:
           SRF_KEY: ${{ secrets.SRF_KEY }}
           SRF_SECRET: ${{ secrets.SRF_SECRET }}
           METEOBLUE_KEY: ${{ secrets.METEOBLUE_KEY }}
-          WETTERCOM_KEY: ${{ secrets.WETTERCOM_KEY }}
           OPENWEATHER_KEY: ${{ secrets.OPENWEATHER_KEY }}
           WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}
           VISUALCROSSING_KEY: ${{ secrets.VISUALCROSSING_KEY }}

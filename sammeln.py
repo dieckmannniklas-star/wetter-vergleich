@@ -157,14 +157,6 @@ def yr(oid, o):
     return aus_schritten(aus)
 
 
-def wettercom(oid, o):
-    f = hole_json(f"https://forecast.meteonomiqs.com/v4_0/forecast/{o['lat']}/{o['lon']}",
-                  {"x-api-key": schluessel("WETTERCOM_KEY"), "Accept-Language": "de"})
-    return {d["date"][:10]: eintrag((d["temperature"]).get("max"), (d["temperature"]).get("min"),
-                                    (d["prec"]).get("sum"), (d["prec"]).get("probability"))
-            for d in f["summary"]}
-
-
 def openweather(oid, o):
     f = hole_json("https://api.openweathermap.org/data/2.5/forecast?" + urllib.parse.urlencode(dict(
         lat=o["lat"], lon=o["lon"], units="metric", appid=schluessel("OPENWEATHER_KEY"))))
@@ -191,7 +183,7 @@ def visualcrossing(oid, o):
 
 
 ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("srf", "SRF Meteo", srf),
-            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr), ("wettercom", "wetter.com", wettercom),
+            ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr),
             ("openweather", "OpenWeather", openweather), ("weatherapi", "WeatherAPI.com", weatherapi),
             ("visualcrossing", "Visual Crossing", visualcrossing)]
 
@@ -225,6 +217,8 @@ def main():
         db = {}
     db["anbieter"] = [{"id": i, "name": n} for i, n, _ in ANBIETER]
     orte, status = db.setdefault("orte", {}), db.setdefault("status", {})
+    for pid in [p for p in status if p not in {a["id"] for a in db["anbieter"]}]:
+        del status[pid]
     heute = dt.datetime.now(ZH).date()
     grenze = (heute - dt.timedelta(days=BEHALTEN)).isoformat()
     ok = 0
