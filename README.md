@@ -36,7 +36,7 @@ MeteoSchweiz gibt es nur für die Schweiz, DWD nur für Münster.
 | GFS | NOAA (USA) | alle |
 | UKMO | Met Office (Grossbritannien) | alle |
 | ARPEGE/AROME | Météo-France, nur rund 4 Tage | alle |
-| Harmonie | KNMI (Niederlande) | nur Münster |
+| Harmonie NL | KNMI (Niederlande), nur rund 2,5 Tage | nur Münster |
 
 ### Medien
 

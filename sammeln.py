@@ -215,13 +215,14 @@ def dwd(oid, o):
 
 # Einzelne Wettermodelle über Open-Meteo, ohne Schlüssel (nicht kommerziell): (id, Open-Meteo-Name, Anzeige).
 # Die "seamless"-Varianten nehmen nahe Tage aus dem feinen Regionalmodell desselben Wetterdienstes.
+# Harmonie NL rechnet nur rund 2,5 Tage; knmi_seamless würde danach mit einem fremden Modell auffüllen.
 OM_MODELLE = [("om_icon", "icon_seamless", "ICON (DWD)"),
               ("om_iconch", "meteoswiss_icon_seamless", "ICON-CH (MeteoSchweiz)"),
               ("om_ecmwf", "ecmwf_ifs025", "ECMWF IFS"),
               ("om_gfs", "gfs_seamless", "GFS (NOAA, USA)"),
               ("om_ukmo", "ukmo_seamless", "UKMO (Met Office)"),
               ("om_meteofrance", "meteofrance_seamless", "ARPEGE/AROME (Météo-France)"),
-              ("om_knmi", "knmi_seamless", "Harmonie (KNMI)")]
+              ("om_knmi", "knmi_harmonie_arome_netherlands", "Harmonie NL (KNMI)")]
 _om = {}
 
 
