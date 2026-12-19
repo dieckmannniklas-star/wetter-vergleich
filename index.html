@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wettervergleich</title>
-<meta name="claude:search" content="Dashboard, das Wetterprognosen von bis zu sieben Anbietern für Zürich und Greifensee vergleicht: Temperaturspanne und Regen der nächsten Tage, Tagesrückblick gegen den Messwert und Rangliste der Genauigkeit. Gelber Kopfbereich, Diagramme mit hervorhebbarem Anbieter.">
+<meta name="claude:search" content="Dashboard, das Wetterprognosen von bis zu sieben Anbietern für Zürich, Greifensee und Münster vergleicht: Temperaturspanne und Regen der nächsten Tage, Tagesrückblick gegen den Messwert und Rangliste der Genauigkeit. Gelber Kopfbereich, Diagramme mit hervorhebbarem Anbieter.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#dcdcdc,#343434);--band:light-dark(#ececec,#2a2a2a);--dot:light-dark(#8c8c8c,#8a8a8a);--sun:light-dark(#ffd21f,#e6b800);--hot:light-dark(#d92b12,#ff6a4d);--rain:light-dark(#1457d9,#6ea0ff);--rgb:light-dark(#1457d9,#4c86f5)}
@@ -21,14 +21,15 @@ svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink);font-size
 </style></head><body>
 <style>
 header{background:var(--sun);color:#141414;padding:24px 0 22px}
-header .r{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}header button[aria-pressed=true]{background:#141414;color:#fff;border-color:#141414}
+header .r{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}header .r:empty{display:none}
+.sn{display:flex;flex-wrap:wrap;gap:4px 22px;margin:-6px 0 14px;font-size:15px}.sn a{color:inherit;font-weight:700;padding:10px 0 6px;text-decoration:underline;text-underline-offset:4px}.sn a[aria-current=page]{text-decoration:none;border-bottom:3px solid #141414}header button[aria-pressed=true]{background:#141414;color:#fff;border-color:#141414}
 .kz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}.kz b{display:block;font-size:clamp(26px,7.5vw,44px);line-height:1.1;font-stretch:112%;font-weight:800}.kz span{font-size:14px;line-height:1.3;display:block}
 #demo{background:#141414;color:#fff;padding:10px 0;font-size:14px}
 .pick{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1.5px solid var(--ink);padding:8px 0}.pick label{display:flex;align-items:center;gap:10px;font-size:14px}.pick select{flex:1;max-width:320px;font-weight:700;font-size:16px;border-color:var(--hot);background:var(--bg)}
 .pick i{width:14px;height:14px;border-radius:50%;background:var(--hot);flex:none}
 </style>
 <div id="demo" hidden><div class="w">Beispieldaten, frei erfunden. Echte Anbieter und Werte erscheinen nach dem ersten Lauf.</div></div>
-<header><div class="w"><div class="r" id="orte" role="group" aria-label="Ort"></div>
+<header><div class="w"><nav class="sn" id="seiten" aria-label="Seiten"></nav><div class="r" id="orte" role="group" aria-label="Ort"></div>
 <h1 id="titel">Wettervergleich</h1>
 <div class="kz" id="kz"></div></div></header>
 <div class="pick"><div class="w"><label><i></i>Hervorheben<select id="sel"></select></label></div></div>
@@ -65,7 +66,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#
 const f1=v=>(Math.round(v*10)/10).toLocaleString('de-CH',{minimumFractionDigits:1,maximumFractionDigits:1}).replace('.',',').replace('-','−');
 const D=s=>new Date(s+'T12:00:00'),plus=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const wt=s=>D(s).toLocaleDateString('de-CH',{weekday:'short'}).replace('.','').slice(0,2),lang=s=>D(s).toLocaleDateString('de-CH',{weekday:'long',day:'numeric',month:'long'});
-let db,ort,sel,tm=0,vl=1,rt;
+let db,ort,seite,sel,tm=0,vl=1,rt;
 const load=k=>{try{return localStorage.getItem('wv-'+k)}catch{return null}},save=(k,v)=>{try{localStorage.setItem('wv-'+k,v)}catch{}};
 const O=()=>db.orte[ort],ab=()=>Object.keys(O().prognosen).at(-1),P=()=>db.anbieter.filter(a=>Object.values(O().prognosen).some(t=>t[a.id]));
 const prog=(tag,v,p)=>O().prognosen[plus(tag,-v)]?.[p]?.[v];
@@ -122,21 +123,28 @@ function rang(){
  const Q=P().map(p=>{let a=0,b=0,c=0,d=0;T.forEach(t=>{const w=prog(t,1,p.id);if(!w)return;const f=w[2]>=1,i=M[t][2]>=1;f&&i?a++:f?b++:i?c++:d++});return{p,a,b,c,d,n:a+b+c+d}}).sort((x,y)=>(y.n?(y.a+y.d)/y.n:0)-(x.n?(x.a+x.d)/x.n:0));
  $('quote').innerHTML='<thead><tr><th style="width:34%"></th><th scope="col">Tage richtig</th><th scope="col">Regen verpasst</th><th scope="col">Fehl&shy;alarme</th></tr></thead><tbody>'+Q.map(q=>`<tr class="${q.p.id===sel?'s':''}"><th scope="row">${esc(q.p.name)}</th><td>${pc(q.a+q.d,q.n)}</td><td>${q.n?q.c+' von '+(q.a+q.c):'–'}</td><td>${q.n?q.b+' von '+(q.a+q.b):'–'}</td></tr>`).join('')+'</tbody>'}
 function meth(){
- const o=O(),fe=db.anbieter.filter(a=>(db.status[a.id]||{})[ort]&&db.status[a.id][ort]!=='ok').map(a=>`${esc(a.name)} (${esc(db.status[a.id][ort])})`);
- $('meth').innerHTML=`<p>Messwerte: MeteoSchweiz, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':'<p>Quellen: MeteoSchweiz, SRF Meteo, meteoblue, MET Norway (Yr), OpenWeather, WeatherAPI.com, Visual Crossing.</p>'}`}
+ const o=O(),mq=o.messquelle||'MeteoSchweiz',fe=db.anbieter.filter(a=>(db.status[a.id]||{})[ort]&&db.status[a.id][ort]!=='ok').map(a=>`${esc(a.name)} (${esc(db.status[a.id][ort])})`);
+ const qu=[...new Set(P().map(p=>p.quelle||p.name))];if(!qu.some(q=>q.startsWith(mq)))qu.unshift(mq);
+ $('meth').innerHTML=`<p>Messwerte: ${esc(mq)}, Station ${esc(o.station)}.${o.korrektur?` Die Station liegt höher als ${esc(o.name)}, die Temperatur ist deshalb um ${f1(o.korrektur)}° nach oben korrigiert.`:''}${o.hinweis?' '+esc(o.hinweis):''}</p><p>Alle Prognosen werden einmal täglich am frühen Morgen im selben Lauf abgerufen. Stand: ${esc(new Date(db.stand).toLocaleString('de-CH',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zurich'}))}.</p>${fe.length?`<p>Beim letzten Abruf ohne Daten: ${fe.join(', ')}.</p>`:''}${db.demo?'':`<p>Quellen: ${qu.map(esc).join(', ')}.</p>`}`}
+const SE=()=>db.seiten||{schweiz:'Zürich und Greifensee'},seiteVon=k=>db.orte[k].seite||'schweiz',OS=()=>Object.keys(db.orte).filter(k=>seiteVon(k)===seite);
+function waehleSeite(){
+ const h=decodeURIComponent(location.hash.slice(1));seite=SE()[h]&&Object.keys(db.orte).some(k=>seiteVon(k)===h)?h:Object.keys(SE())[0];
+ ort=load('ort-'+seite);if(!OS().includes(ort))ort=OS()[0];document.title='Wettervergleich '+SE()[seite]}
 function alles(){
- $('orte').innerHTML=Object.entries(db.orte).map(([k,o])=>`<button data-o="${esc(k)}" aria-pressed="${k===ort}">${esc(o.name)}</button>`).join('');
+ const S=Object.entries(SE()).filter(([k])=>Object.keys(db.orte).some(o=>seiteVon(o)===k));
+ $('seiten').innerHTML=S.length>1?S.map(([k,n])=>`<a href="#${esc(k)}"${k===seite?' aria-current="page"':''}>${esc(n)}</a>`).join(''):'';
+ $('orte').innerHTML=OS().length>1?OS().map(k=>`<button data-o="${esc(k)}" aria-pressed="${k===ort}">${esc(db.orte[k].name)}</button>`).join(''):'';
  meth();if(!ab()){$('titel').textContent='Noch keine Prognosen gesammelt';return}
  if(!P().some(p=>p.id===sel))sel=P()[0].id;
  $('sel').innerHTML=P().map(p=>`<option value="${esc(p.id)}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
  document.querySelectorAll('#tsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===tm));
  document.querySelectorAll('#vsw button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===vl));
  kopf();temp();regen();rueck();rang()}
-$('orte').onclick=e=>{const b=e.target.closest('button');if(b){ort=b.dataset.o;save('ort',ort);alles();document.querySelector(`[data-o="${ort}"]`).focus()}};
+$('orte').onclick=e=>{const b=e.target.closest('button');if(b){ort=b.dataset.o;save('ort-'+seite,ort);alles();document.querySelector(`[data-o="${ort}"]`).focus()}};
 $('sel').onchange=e=>{sel=e.target.value;save('sel',sel);alles()};
 $('tsw').onclick=e=>{const b=e.target.closest('button');if(b){tm=+b.dataset.v;alles()}};
 $('vsw').onclick=e=>{const b=e.target.closest('button');if(b){vl=+b.dataset.v;alles()}};
 $('zur').onclick=()=>{const T=tage();rt=T[T.indexOf(rt)-1]||rt;rueck()};$('vor').onclick=()=>{const T=tage();rt=T[T.indexOf(rt)+1]||rt;rueck()};
-fetch('data/daten.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{db=j;db.status=db.status||{};ort=load('ort');if(!db.orte[ort])ort=Object.keys(db.orte)[0];sel=load('sel');$('demo').hidden=!db.demo;alles();let bw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==bw){bw=innerWidth;alles()}})}).catch(()=>{$('titel').textContent='Die Wetterdaten konnten nicht geladen werden. Bitte neu laden.'});
+fetch('data/daten.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{db=j;db.status=db.status||{};waehleSeite();sel=load('sel');$('demo').hidden=!db.demo;alles();addEventListener('hashchange',()=>{waehleSeite();rt=null;alles();scrollTo(0,0)});let bw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==bw){bw=innerWidth;alles()}})}).catch(()=>{$('titel').textContent='Die Wetterdaten konnten nicht geladen werden. Bitte neu laden.'});
 }
 </script></body></html>

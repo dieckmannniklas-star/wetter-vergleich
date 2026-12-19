@@ -5,7 +5,7 @@ python sammeln.py             Prognosen (einmal pro Tag und Anbieter) + Messwert
 python sammeln.py messwerte   nur Messwerte
 Braucht nur die Python-Standardbibliothek (ab 3.9).
 """
-import base64, csv, datetime as dt, io, json, os, sys, urllib.error, urllib.parse, urllib.request
+import base64, csv, datetime as dt, io, json, os, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -16,16 +16,30 @@ BEHALTEN = 400
 GEO = "https://data.geo.admin.ch/"
 LOKAL = "ch.meteoschweiz.ogd-local-forecasting"
 
+DWD_KL = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/"
+
+# Jede Seite des Dashboards zeigt ihre eigenen Orte.
+SEITEN = {"schweiz": "Zürich und Greifensee", "muenster": "Münster"}
+
 # Zürich: Koordinaten der Messstation, damit Prognose und Messung denselben Punkt meinen.
 # Greifensee hat keine eigene Station. Pfäffikon ZH liegt am nächsten, aber 97 m höher:
 # die gemessene Temperatur wird mit 0,65 Grad pro 100 m umgerechnet.
+# Münster: die einzige aktive DWD-Klimastation in der Nähe ist der Flughafen Münster/Osnabrück
+# in Greven, rund 20 km nördlich und etwa gleich hoch. Prognosen gelten für die Stadtmitte.
+# ohne: Anbieter, die für diesen Ort nicht abgefragt werden.
 ORTE = {
-    "zuerich": dict(name="Zürich", lat=47.3810, lon=8.5672, hoehe=556, station="SMA",
-                    station_name="Zürich/Fluntern", korrektur=0.0, punkt=("station", "SMA", "")),
-    "greifensee": dict(name="Greifensee", lat=47.3667, lon=8.6790, hoehe=440, station="PFA",
-                       station_name="Pfäffikon ZH", korrektur=0.6, punkt=("plz", "8606", "Greifensee"),
+    "zuerich": dict(name="Zürich", seite="schweiz", lat=47.3810, lon=8.5672, hoehe=556, station="SMA",
+                    station_name="Zürich/Fluntern", messquelle="MeteoSchweiz", korrektur=0.0,
+                    punkt=("station", "SMA", ""), ohne=("dwd",)),
+    "greifensee": dict(name="Greifensee", seite="schweiz", lat=47.3667, lon=8.6790, hoehe=440, station="PFA",
+                       station_name="Pfäffikon ZH", messquelle="MeteoSchweiz", korrektur=0.6,
+                       punkt=("plz", "8606", "Greifensee"),
                        # SRF Freemium erlaubt pro App nur einen Ort, und der ist mit Zürich belegt.
-                       ohne=("srf",)),
+                       ohne=("srf", "dwd")),
+    "muenster": dict(name="Münster", seite="muenster", lat=51.9607, lon=7.6261, hoehe=60, station="01766",
+                     station_name="Münster/Osnabrück (Flughafen Greven)", messquelle="Deutscher Wetterdienst", korrektur=0.0,
+                     hinweis="Die Station liegt rund 20 km nördlich der Stadt. Schauer können dort anders ausfallen.",
+                     ohne=("meteoschweiz", "srf")),
 }
 
 
@@ -69,6 +83,8 @@ def ms_werte():
         hole(f"{GEO}{LOKAL}/ogd-local-forecasting_meta_point.csv").decode("latin-1")), delimiter=";"))
     ids = {}
     for oid, o in ORTE.items():
+        if "punkt" not in o:
+            continue
         art, wert, name = o["punkt"]
         if art == "station":
             t = [p for p in punkte if p["station_abbr"] == wert and p["point_type_id"] == "1"]
@@ -125,7 +141,8 @@ def meteoblue(oid, o):
 
 
 def aus_schritten(schritte):
-    """(Beginn, Stunden, max, min, mm, prob) zu Tageswerten nach Schweizer Zeit; nur fast volle Tage."""
+    """(Beginn, Stunden, max, min, mm, prob) zu Tageswerten nach Schweizer Zeit; nur fast volle Tage.
+    Für Münster gilt dieselbe Zeitzone (MEZ/MESZ)."""
     tage = {}
     for t, h, hi, lo, mm, p in schritte:
         tag = (t + dt.timedelta(hours=h / 2)).astimezone(ZH).date().isoformat()
@@ -182,13 +199,47 @@ def visualcrossing(oid, o):
             for d in f["days"]}
 
 
-ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("srf", "SRF Meteo", srf),
+def dwd(oid, o):
+    """Deutscher Wetterdienst (MOSMIX) über Bright Sky, ohne Schlüssel. Stundenwerte;
+    der Niederschlag gilt für die Stunde vor dem Zeitstempel."""
+    heute = dt.datetime.now(ZH).date()
+    reihe = hole_json("https://api.brightsky.dev/weather?" + urllib.parse.urlencode(dict(
+        lat=o["lat"], lon=o["lon"], date=heute.isoformat(),
+        last_date=(heute + dt.timedelta(days=TAGE_MAX + 1)).isoformat(), tz="Europe/Berlin")))["weather"]
+    return aus_schritten([(dt.datetime.fromisoformat(x["timestamp"]) - dt.timedelta(hours=1), 1,
+                           x["temperature"], x["temperature"], x["precipitation"] or 0,
+                           x.get("precipitation_probability"))
+                          for x in reihe if x.get("temperature") is not None])
+
+
+ANBIETER = [("meteoschweiz", "MeteoSchweiz", meteoschweiz), ("dwd", "DWD", dwd), ("srf", "SRF Meteo", srf),
             ("meteoblue", "meteoblue", meteoblue), ("yr", "Yr", yr),
             ("openweather", "OpenWeather", openweather), ("weatherapi", "WeatherAPI.com", weatherapi),
             ("visualcrossing", "Visual Crossing", visualcrossing)]
+QUELLE = {"yr": "MET Norway (Yr)", "dwd": "Deutscher Wetterdienst (Prognose über Bright Sky)"}
 
 
 def messwerte(o):
+    return dwd_messwerte(o) if o["messquelle"] == "Deutscher Wetterdienst" else ms_messwerte(o)
+
+
+def dwd_messwerte(o):
+    """Tageswerte der DWD-Klimastation: TXK Hoch, TNK Tief, RSK Niederschlag; -999 = fehlt."""
+    with zipfile.ZipFile(io.BytesIO(hole(f"{DWD_KL}tageswerte_KL_{o['station']}_akt.zip"))) as z:
+        name = next(n for n in z.namelist() if n.startswith("produkt_klima_tag"))
+        text = z.read(name).decode("latin-1")
+    aus = {}
+    for z in csv.DictReader(io.StringIO(text), delimiter=";"):
+        z = {k.strip(): v.strip() for k, v in z.items() if k}
+        w = [None if z[k] == "-999" else zahl(z[k]) for k in ("TXK", "TNK", "RSK")]
+        if None in w:
+            continue
+        d = z["MESS_DATUM"]
+        aus[f"{d[:4]}-{d[4:6]}-{d[6:8]}"] = [round(w[0] + o["korrektur"], 1), round(w[1] + o["korrektur"], 1), w[2]]
+    return aus
+
+
+def ms_messwerte(o):
     s = o["station"].lower()
     aus = {}
     for z in csv.DictReader(io.StringIO(
@@ -215,7 +266,8 @@ def main():
     db = json.loads(DATEI.read_text("utf-8")) if DATEI.exists() else {}
     if db.get("demo"):
         db = {}
-    db["anbieter"] = [{"id": i, "name": n} for i, n, _ in ANBIETER]
+    db["anbieter"] = [{"id": i, "name": n, "quelle": QUELLE.get(i, n)} for i, n, _ in ANBIETER]
+    db["seiten"] = SEITEN
     orte, status = db.setdefault("orte", {}), db.setdefault("status", {})
     for pid in [p for p in status if p not in {a["id"] for a in db["anbieter"]}]:
         del status[pid]
@@ -224,7 +276,8 @@ def main():
     ok = 0
     for oid, o in ORTE.items():
         e = orte.setdefault(oid, {"prognosen": {}, "messwerte": {}})
-        e.update(name=o["name"], station=o["station_name"], korrektur=o["korrektur"])
+        e.update(name=o["name"], seite=o["seite"], station=o["station_name"], messquelle=o["messquelle"],
+                 korrektur=o["korrektur"], hinweis=o.get("hinweis", ""))
         try:
             e["messwerte"].update(messwerte(o)); ok += 1
         except Exception as x:
